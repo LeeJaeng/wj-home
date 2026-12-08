@@ -147,6 +147,10 @@ public class BoardRestController {
                                               @RequestParam(name = "page") Integer page,
                                               @RequestParam(name = "init") Boolean init
     ) {
+        // /api/v1/user/** 는 토큰이 없으면 익명 사용자로 통과하므로 여기서도 막는다
+        if (!CommunityAccessPolicy.isLoggedIn(activeUser) && CommunityAccessPolicy.isLoginOnlyType(type)) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
         return ResponseEntity.ok(boardService.getCommunityBoardList(activeUser, type, page, init));
     }
 
@@ -156,7 +160,11 @@ public class BoardRestController {
     public ResponseEntity getCommunityBoard(@AuthenticationPrincipal WjUserInfo activeUser,
                                                 @PathVariable(name = "idx") Long idx
     ) {
-        return ResponseEntity.ok(boardService.getCommunityBoard(activeUser.getUser_idx(), idx));
+        Map<String, Object> board = boardService.getCommunityBoard(activeUser.getUser_idx(), idx);
+        if (!CommunityAccessPolicy.isLoggedIn(activeUser) && CommunityAccessPolicy.isLoginOnlyBoard(board.get("data"))) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        return ResponseEntity.ok(board);
     }
 
     @DeleteMapping(value = "/user/board/community/{idx}")

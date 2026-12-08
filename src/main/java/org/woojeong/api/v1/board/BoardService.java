@@ -309,29 +309,7 @@ public class BoardService {
         dto.setStart((dto.getPage() - 1) *  CNT_PER_PAGE);
         dto.setCnt(CNT_PER_PAGE);
 
-        switch (dto.getType()) {
-            case "notice":
-                dto.setQuery("AND category = 1 ");
-                break;
-            case "paper":
-                dto.setQuery("AND category = 2 ");
-                break;
-            case "photo":
-                dto.setQuery("AND category = 3 ");
-                break;
-            case "file":
-                dto.setQuery("AND category = 4 ");
-                break;
-            case "edit":
-                dto.setQuery("AND category = 5 ");
-                break;
-            case "mp3":
-                dto.setQuery("AND category = 6 ");
-                break;
-        }
-
-
-
+        dto.setQuery(buildCommunityQuery(dto.getType(), CommunityAccessPolicy.isLoggedIn(activeUser)));
 
         retMap.put("list", boardDao.getCommunityBoardList(dto));
 
@@ -344,6 +322,23 @@ public class BoardService {
             retMap.put("paging", paging);
         }
         return retMap;
+    }
+
+    /**
+     * 커뮤니티 목록 분류 조건.
+     * 로그인 전용 분류(type=file)는 호출하는 쪽에서 로그인 여부를 먼저 확인한다.
+     * 알 수 없는 type(전체 목록)이면 로그아웃 상태에서 로그인 전용 분류를 뺀다.
+     */
+    String buildCommunityQuery(String type, boolean loggedIn) {
+        switch (type == null ? "" : type) {
+            case "notice": return "AND category = 1 ";
+            case "paper": return "AND category = 2 ";
+            case "photo": return "AND category = 3 ";
+            case "file": return "AND category = " + CommunityAccessPolicy.LOGIN_ONLY_CATEGORY + " ";
+            case "edit": return "AND category = 5 ";
+            case "mp3": return "AND category = 6 ";
+            default: return loggedIn ? null : CommunityAccessPolicy.EXCLUDE_LOGIN_ONLY_QUERY;
+        }
     }
 
     public Map<String, Object> getCommunityBoard(Long user_idx, Long idx) {
@@ -411,7 +406,7 @@ public class BoardService {
         return getWorshipBoard(0L, idx);
     }
 
-    public Map<String, Object> getCommunityBoardListPublic(String type, Integer page, Boolean init) {
+    public Map<String, Object> getCommunityBoardListPublic(String type, Integer page, Boolean init, boolean loggedIn) {
         Map<String, Object> retMap = new HashMap<>();
         CommunityBoardListDTO dto = new CommunityBoardListDTO();
 
@@ -421,14 +416,7 @@ public class BoardService {
         dto.setStart((dto.getPage() - 1) * CNT_PER_PAGE);
         dto.setCnt(CNT_PER_PAGE);
 
-        switch (dto.getType()) {
-            case "notice": dto.setQuery("AND category = 1 "); break;
-            case "paper": dto.setQuery("AND category = 2 "); break;
-            case "photo": dto.setQuery("AND category = 3 "); break;
-            case "file": dto.setQuery("AND category = 4 "); break;
-            case "edit": dto.setQuery("AND category = 5 "); break;
-            case "mp3": dto.setQuery("AND category = 6 "); break;
-        }
+        dto.setQuery(buildCommunityQuery(dto.getType(), loggedIn));
 
         retMap.put("list", boardDao.getCommunityBoardList(dto));
 

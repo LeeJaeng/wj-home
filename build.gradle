@@ -62,3 +62,7 @@ sourceSets {
 }
 configurations {
 }
+
+test {
+    useJUnitPlatform()
+}
