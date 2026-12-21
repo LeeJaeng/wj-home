@@ -8,8 +8,8 @@ import org.springframework.cache.annotation.Cacheable;
 import org.springframework.cache.annotation.Caching;
 import org.springframework.stereotype.Service;
 import org.woojeong.util.S3Uploader;
+import org.woojeong.util.UploadFileNames;
 import org.springframework.web.multipart.MultipartFile;
-import org.apache.commons.lang3.RandomStringUtils;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -51,8 +51,7 @@ public class CommonService {
         @CacheEvict(value = "allBanners", allEntries = true)
     })
     public boolean uploadBanner (MultipartFile file) throws Exception {
-        String rand = RandomStringUtils.random(8, "0123456789abcdefghijklmnopqrstuvwxyz");
-        String fileName = "images/banner/" + rand + "_" + file.getOriginalFilename();
+        String fileName = UploadFileNames.newKey("images/banner", file.getOriginalFilename());
         String url = s3Uploader.upload(file, fileName);
 
         Map<String, Object> params = new HashMap<>();
@@ -117,8 +116,7 @@ public class CommonService {
     @CacheEvict(value = "staff", allEntries = true)
     public boolean insertStaff (Map<String, Object> params, MultipartFile photo) throws Exception {
         if (photo != null && !photo.isEmpty()) {
-            String rand = RandomStringUtils.random(8, "0123456789abcdefghijklmnopqrstuvwxyz");
-            String fileName = "images/staff/" + rand + "_" + photo.getOriginalFilename();
+            String fileName = UploadFileNames.newKey("images/staff", photo.getOriginalFilename());
             params.put("photo_url", s3Uploader.upload(photo, fileName));
         }
         return dao.insertStaff(params) > 0;
@@ -127,8 +125,7 @@ public class CommonService {
     @CacheEvict(value = "staff", allEntries = true)
     public boolean updateStaff (Map<String, Object> params, MultipartFile photo) throws Exception {
         if (photo != null && !photo.isEmpty()) {
-            String rand = RandomStringUtils.random(8, "0123456789abcdefghijklmnopqrstuvwxyz");
-            String fileName = "images/staff/" + rand + "_" + photo.getOriginalFilename();
+            String fileName = UploadFileNames.newKey("images/staff", photo.getOriginalFilename());
             params.put("photo_url", s3Uploader.upload(photo, fileName));
         }
         return dao.updateStaff(params) > 0;
@@ -255,8 +252,7 @@ public class CommonService {
     // 부서 이미지
     @CacheEvict(value = "deptDetail", allEntries = true)
     public Map<String, Object> uploadDepartmentImage (String deptKey, MultipartFile file, int sortOrder) throws Exception {
-        String rand = RandomStringUtils.random(8, "0123456789abcdefghijklmnopqrstuvwxyz");
-        String fileName = "images/department/" + rand + "_" + file.getOriginalFilename();
+        String fileName = UploadFileNames.newKey("images/department", file.getOriginalFilename());
         String url = s3Uploader.upload(file, fileName);
         Map<String, Object> params = new HashMap<>();
         params.put("dept_key", deptKey);

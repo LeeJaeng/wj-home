@@ -8,6 +8,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+import org.woojeong.util.UploadFileNames;
 import org.woojeong.config.security.user.WjUserInfo;
 
 import java.util.HashMap;
@@ -48,7 +49,7 @@ public class CommonRestController {
             commonService.uploadBanner(file);
             return ResponseEntity.ok(true);
         } catch (Exception e) {
-            logger.error("배너 업로드 실패", e);
+            logger.error("배너 업로드 실패: {}", UploadFileNames.describe(file), e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
         }
     }
@@ -110,7 +111,7 @@ public class CommonRestController {
             commonService.insertStaff(params, photo);
             return ResponseEntity.ok(true);
         } catch (Exception e) {
-            logger.error("스태프 등록 실패", e);
+            logger.error("스태프 등록 실패: {}", UploadFileNames.describe(photo), e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
         }
     }
@@ -140,7 +141,7 @@ public class CommonRestController {
             commonService.updateStaff(params, photo);
             return ResponseEntity.ok(true);
         } catch (Exception e) {
-            logger.error("스태프 수정 실패", e);
+            logger.error("스태프 수정 실패: {}", UploadFileNames.describe(photo), e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
         }
     }
@@ -342,7 +343,7 @@ public class CommonRestController {
             Map<String, Object> result = commonService.uploadDepartmentImage(deptKey, file, sort_order);
             return ResponseEntity.ok(result);
         } catch (Exception e) {
-            logger.error("부서 이미지 업로드 실패", e);
+            logger.error("부서 이미지 업로드 실패: {}", UploadFileNames.describe(file), e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
         }
     }

@@ -1,8 +1,6 @@
 package org.woojeong.api.v1.board;
 
 import lombok.RequiredArgsConstructor;
-import org.apache.commons.io.FilenameUtils;
-import org.apache.commons.lang3.RandomStringUtils;
 import org.imgscalr.Scalr;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -17,11 +15,11 @@ import org.woojeong.api.v1.board.vo.WorshipBoardListPaging;
 import org.woojeong.api.v1.board.vo.WorshipBoardVo;
 import org.woojeong.config.security.user.WjUserInfo;
 import org.woojeong.util.S3Uploader;
+import org.woojeong.util.UploadFileNames;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.util.*;
 
@@ -147,36 +145,11 @@ public class BoardService {
             int ord = 0;
             boolean thumbCreated = false;
             for (MultipartFile file : files) {
-                String rand = RandomStringUtils.random(8, "0123456789abcdefghijklmnopqrstubvwxyz") + "_" + file.getOriginalFilename();
-                String fileName = "images/files/" + rand;
-
-                String url = s3Uploader.upload(file, fileName);
-                params.put("url", url);
-                params.put("ord", ord++);
-                params.put("file_type", file.getContentType());
-                params.put("aws_file_name", fileName);
-                params.put("origin_file_name", file.getOriginalFilename());
-                boardDao.registerCommunityBoardFiles(params);
-
-                if (!thumbCreated && file.getContentType() != null && file.getContentType().contains("image")) {
-                    try {
-                        String thumbName = "images/thumbs/" + rand;
-                        File thumbs = makeThumbnail(file, rand, FilenameUtils.getExtension(file.getOriginalFilename()));
-                        String thumbUrl = s3Uploader.upload(thumbs, thumbName);
-                        thumbs.delete();
-                        params.put("url", thumbUrl);
-                        params.put("ord", -1);
-                        params.put("aws_file_name", thumbName);
-                        params.put("origin_file_name", file.getOriginalFilename());
-                        boardDao.registerCommunityBoardFiles(params);
-                        thumbCreated = true;
-                    } catch (Exception e) {
-                        logger.warn("썸네일 생성 실패, 건너뜀: " + file.getOriginalFilename(), e);
-                    }
-                }
+                thumbCreated |= saveCommunityFile(file, params, ord++, !thumbCreated);
             }
         } catch (Exception e) {
-            logger.error("커뮤니티 게시글 파일 업로드 실패", e);
+            logger.error("커뮤니티 게시글 파일 업로드 실패: board_idx={}, files={}",
+                    params.get("board_idx"), describeFiles(files), e);
             return false;
         }
         return true;
@@ -206,55 +179,63 @@ public class BoardService {
         try {
             boolean thumbCreated = false;
             for (MultipartFile file : files) {
-                String rand = RandomStringUtils.random(8, "0123456789abcdefghijklmnopqrstubvwxyz") + "_" + file.getOriginalFilename();
-                String fileName = "images/files/" + rand;
-
-                String url = s3Uploader.upload(file, fileName);
-                params.put("url", url);
-                params.put("ord", ++ord);
-                params.put("file_type", file.getContentType());
-                params.put("aws_file_name", fileName);
-                params.put("origin_file_name", file.getOriginalFilename());
-                boardDao.registerCommunityBoardFiles(params);
-
-                if (!thumbCreated && file.getContentType() != null && file.getContentType().contains("image")) {
-                    try {
-                        String thumbName = "images/thumbs/" + rand;
-                        File thumbs = makeThumbnail(file, rand, FilenameUtils.getExtension(file.getOriginalFilename()));
-                        String thumbUrl = s3Uploader.upload(thumbs, thumbName);
-                        thumbs.delete();
-                        params.put("url", thumbUrl);
-                        params.put("ord", -1);
-                        params.put("aws_file_name", thumbName);
-                        params.put("origin_file_name", file.getOriginalFilename());
-                        boardDao.registerCommunityBoardFiles(params);
-                        thumbCreated = true;
-                    } catch (Exception e) {
-                        logger.warn("썸네일 생성 실패, 건너뜀: " + file.getOriginalFilename(), e);
-                    }
-                }
+                thumbCreated |= saveCommunityFile(file, params, ++ord, !thumbCreated);
             }
         } catch (Exception e) {
-            logger.error("커뮤니티 게시글 파일 수정 실패", e);
+            logger.error("커뮤니티 게시글 파일 수정 실패: board_idx={}, files={}",
+                    params.get("board_idx"), describeFiles(files), e);
             return false;
         }
         return true;
     }
 
+    /**
+     * 첨부파일 하나를 S3에 올리고 board_files에 기록한다.
+     * S3 키는 짧은 ASCII(UUID + 확장자)이고, 원래 이름은 origin_file_name 칸과
+     * S3 객체의 Content-Disposition(filename*=UTF-8'')에 남긴다.
+     * @return 이 파일로 썸네일을 만들었으면 true
+     */
+    boolean saveCommunityFile(MultipartFile file, Map<String, Object> params, int ord, boolean wantThumb) throws IOException {
+        String originName = UploadFileNames.displayName(file.getOriginalFilename());
+        String fileName = UploadFileNames.newKey("images/files", originName);
 
-    // MultipartFile 을 file로 변형 후 로컬로 저장, 파일객체를 리턴
-    public Optional<File> convertMultipartFileToFile(MultipartFile file) throws IOException {
-        File convertFile = new File(file.getOriginalFilename());
-        if(convertFile.createNewFile()) {
-            try(FileOutputStream fos = new FileOutputStream(convertFile)) {
-                fos.write(file.getBytes());
-            }
-            return Optional.of(convertFile);
+        String url = s3Uploader.upload(file, fileName, UploadFileNames.contentDisposition(originName));
+        params.put("url", url);
+        params.put("ord", ord);
+        params.put("file_type", file.getContentType());
+        params.put("aws_file_name", fileName);
+        params.put("origin_file_name", originName);
+        boardDao.registerCommunityBoardFiles(params);
+
+        if (!wantThumb || file.getContentType() == null || !file.getContentType().contains("image")) {
+            return false;
         }
-        return Optional.empty();
+        try {
+            String thumbName = "images/thumbs/" + UploadFileNames.lastSegment(fileName);
+            File thumbs = makeThumbnail(file, UploadFileNames.extension(originName));
+            String thumbUrl = s3Uploader.upload(thumbs, thumbName);
+            params.put("url", thumbUrl);
+            params.put("ord", -1);
+            params.put("aws_file_name", thumbName);
+            params.put("origin_file_name", originName);
+            boardDao.registerCommunityBoardFiles(params);
+            return true;
+        } catch (Exception e) {
+            logger.warn("썸네일 생성 실패, 건너뜀: {}", originName, e);
+            return false;
+        }
     }
 
-    private File makeThumbnail(MultipartFile origin, String fileName, String fileExt) throws Exception {
+    private static String describeFiles(List<MultipartFile> files) {
+        StringJoiner sj = new StringJoiner(", ", "[", "]");
+        for (MultipartFile f : files) {
+            sj.add(UploadFileNames.describe(f));
+        }
+        return sj.toString();
+    }
+
+    // 썸네일은 짧은 ASCII 이름의 임시 파일로 만든다. (원래 이름을 쓰면 255바이트를 넘을 수 있다)
+    private File makeThumbnail(MultipartFile origin, String fileExt) throws Exception {
 
         // 저장된 원본파일로부터 BufferedImage 객체를 생성합니다.
         BufferedImage srcImg = ImageIO.read(origin.getInputStream());
@@ -286,9 +267,11 @@ public class BoardService {
         // crop된 이미지로 썸네일을 생성합니다.
         BufferedImage destImg = Scalr.resize(cropImg, dw, dh);
 
-        // 썸네일을 저장합니다. 이미지 이름 앞에 "THUMB_" 를 붙여 표시했습니다.
-        File thumbFile = new File(fileName);
-        ImageIO.write(destImg, fileExt, thumbFile);
+        File thumbFile = File.createTempFile("wj-thumb-", fileExt.isEmpty() ? null : "." + fileExt);
+        if (!ImageIO.write(destImg, fileExt, thumbFile)) {
+            thumbFile.delete();
+            throw new IOException("썸네일 형식을 쓸 수 없음: " + fileExt);
+        }
 
         return thumbFile;
     }
